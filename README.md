@@ -1,6 +1,6 @@
 # GeoTag
-A macOS app that shows which photos in a folder have GPS, lets you set and name the places for the others on a map, and writes them to .xmp sidecars for Capture One and other apps.
-**Photo files are never changed.** Locations wait in ~/Library/Application Support/GeoTag/Drafts.json until you write them.
+A macOS app that shows which photos and videos in a folder have GPS, lets you set and name the places for the others on a map, and writes them to .xmp sidecars for Capture One and other apps.
+**Photo and video files are never changed.** Locations wait in ~/Library/Application Support/GeoTag/Drafts.json until you write them.
 
 Needs macOS 15 or later and the Command Line Tools to build. The AI search and chat are optional and use your own `claude` or `codex` command-line tool.
 Related: [FaceTag](https://github.com/marvinalvarez/FaceTag), which names faces in the same sidecars.
@@ -19,6 +19,11 @@ Backups and reports are in ~/Library/Application Support/GeoTag/Runs.
 At start GeoTag asks whether to continue with the folder from last time. Continue reads it again; Start Blank opens none. Remove from List, in the folder’s menu, takes it off; what was saved for it is kept.
 
 Back, at the top (Command-[), returns to the page you were on before.
+
+**Videos** (MOV, MP4, M4V) are handled like photos: they are on the same pages, get the same suggestions and are written the same way. A play badge shows the length.
+Double-click plays one (Space starts and stops). The AI and look-alike matching see one frame, taken a second in. An iPhone video has its own GPS, so it is under
+From the camera; Android videos have it only if the phone’s camera saves location. A video’s sidecar is “name.xmp”, or “name.mov.xmp” if a photo has the same name,
+as with a Live Photo, so each can have its own location. This is how LightCraft names them. Android videos give their time in UTC and are shown that way.
 
 **Map page**
 1. All photos of the folder are in one list, oldest first. The window is laid out as FaceTag's: pages and the folder in the sidebar, with Size and Hover at the bottom. **To Confirm** shows a card for each place GeoTag can
@@ -39,7 +44,7 @@ are selected. Check them, then press Set Location; nothing is set by itself. "Ap
 `from,to,place,latitude,longitude,approximate,why`; times need a time zone (2025-06-08T13:19:00+01:00), approximate is yes or empty.
 
 **Suggestions** (under the photos, with photos selected) list places to choose from, each with why, and Confirm gives one to the photos. They come from
-photos taken just before or after, photos that look alike (Apple’s image matching, on this Mac; on one trip a match this close was within 150 m
+photos taken just before or after, the rest of the same folder when almost all of it was taken at one spot, photos that look alike (Apple’s image matching, on this Mac; on one trip a match this close was within 150 m
 84% of the time and within 1 km 96%, and about 1 photo in 5 had one), Where you were and the AI. The best one shows under each photo after "≈".
 Right-click a photo, Search with Google Lens, to try a free web reverse image search by pasting it there.
 
@@ -57,7 +62,7 @@ Each photo has its own chat, saved for later; a small speech bubble on a photo s
 its group. Other selected photos are not part of it: group photos to give them one chat. With none selected there is a chat of its own for the folder. New Chat starts afresh and keeps what was said above. Describe what you remember, answer its questions, and click a
 suggested place to put the pin there, or press Set Location on its card to give it to the selected photos. The AI cannot set anything itself. If Apple Maps knows the place under the same name
 within 5 km, its position is used; otherwise the suggestion says that the position is the AI's, so check it. An answer takes 5 to 60 seconds.
-- Sent with every message: the chat, the pin, names and times of the selected photos, positions of photos taken near that time, and Where you were
+- Sent with every message: the chat, the pin, names and times of the selected photos, positions of photos taken near that time (or the nearest ones), the places and dates of the other photos in the same folder with the folder’s name, and Where you were
   (which can mention receipts), and the other places of the trip with their dates. Tick Send this photo to add copies of up to 5 of them, at most 1600 pixels, without metadata. It is off at first.
 - Your own pictures (signs, screenshots, receipts): paste with Command-V, drag them onto the panel or use the paperclip, up to 4 a question. They are sent
   even with Send this photo off, and go again with later questions of that chat. Copies are kept in ~/Library/Application Support/GeoTag/ChatPictures.

@@ -347,10 +347,7 @@ struct Detail: View {
         }.background(Look.panel)
         .task(id: photo.map { folder + "/" + $0.file }) {
             image = nil; guard let p = photo, p.state != .unreadable else { return }; let path = folder + "/" + p.file
-            let i = await Task.detached { () -> CGImage? in
-                guard let s = CGImageSourceCreateWithURL(URL(fileURLWithPath: path) as CFURL, nil) else { return nil }
-                return CGImageSourceCreateThumbnailAtIndex(s, 0, [kCGImageSourceCreateThumbnailFromImageIfAbsent: true, kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: 800] as CFDictionary)
-            }.value
+            let i = await Task.detached { Picture.read(path, max: 800) }.value
             if !Task.isCancelled { image = i }
         }
     }

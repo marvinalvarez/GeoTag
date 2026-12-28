@@ -26,7 +26,7 @@ struct Looks: Sendable {
         }
     }
     private static func print(_ path: String) -> VNFeaturePrintObservation? {
-        guard let s = CGImageSourceCreateWithURL(URL(fileURLWithPath: path) as CFURL, nil), let i = CGImageSourceCreateThumbnailAtIndex(s, 0, [kCGImageSourceCreateThumbnailFromImageIfAbsent: true, kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: 360] as CFDictionary) else { return nil }
+        guard let i = Picture.read(path, max: 360) else { return nil }
         let r = VNGenerateImageFeaturePrintRequest(); r.revision = VNGenerateImageFeaturePrintRequestRevision2
         try? VNImageRequestHandler(cgImage: i).perform([r]); return r.results?.first as? VNFeaturePrintObservation
     }

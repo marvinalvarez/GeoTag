@@ -126,10 +126,7 @@ private struct ReviewPhoto: View {
             image = Thumbs.shared.ready(map.folder + p.file + p.stamp)
             // Passing over rows quickly reads nothing large.
             try? await Task.sleep(for: .milliseconds(150)); if Task.isCancelled { return }
-            let i = await Task.detached { () -> CGImage? in
-                guard let s = CGImageSourceCreateWithURL(URL(fileURLWithPath: path) as CFURL, nil) else { return nil }
-                return CGImageSourceCreateThumbnailAtIndex(s, 0, [kCGImageSourceCreateThumbnailFromImageIfAbsent: true, kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: 1600] as CFDictionary)
-            }.value
+            let i = await Task.detached { Picture.read(path, max: 1600) }.value
             if !Task.isCancelled, let i { image = i }
         }
     }

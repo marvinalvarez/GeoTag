@@ -57,6 +57,30 @@ public enum Suggest {
         p.latest.map { fromAssistant($0, nearby: nearby) } + p.searched.map { fromAssistant($0, nearby: nearby, earlier: true) }
     }
 
+    /// A spot, and how many of some photos were taken there.
+    public struct Gathering: Sendable { public let place: Place; public var name: String?, count: Int, from: Date, to: Date }
+    /// Where these photos were taken, those within 150 m of a spot's first one together, the spot with the most first.
+    public static func gatherings(_ known: [Known]) -> [Gathering] {
+        var spots: [Gathering] = [], names: [[String: Int]] = []
+        for k in known {
+            let i = spots.firstIndex { $0.place.distance(k.place) < 150 } ?? spots.count
+            if i == spots.count { spots.append(Gathering(place: k.place, name: nil, count: 0, from: k.time, to: k.time)); names.append([:]) }
+            spots[i].count += 1; spots[i].from = min(spots[i].from, k.time); spots[i].to = max(spots[i].to, k.time)
+            if let n = k.name, !n.isEmpty { names[i][n, default: 0] += 1 }
+        }
+        for i in spots.indices { spots[i].name = names[i].max { ($0.value, $1.key) < ($1.value, $0.key) }?.key }
+        return spots.sorted { ($1.count, $0.from) < ($0.count, $1.from) }
+    }
+    /// The rest of the folder, when almost all of it was taken at one spot: a video edited later, or a picture someone sent, has a time that says nothing.
+    /// `folder` is the subfolder's name, or nil for the chosen folder itself, which says less. `spots` is from `gatherings`.
+    public static func fromFolder(_ spots: [Gathering], folder: String?) -> Suggestion? {
+        guard let top = spots.first else { return nil }; let all = spots.reduce(0) { $0 + $1.count }
+        guard top.count >= 3, top.count * 10 >= all * 9 else { return nil }
+        let day = Clock.text(top.from).prefix(10), last = Clock.text(top.to).prefix(10)
+        let dates = (day == last ? "\(day)" : "\(day) to \(last)").replacingOccurrences(of: ":", with: "-")
+        return Suggestion(place: top.place, name: top.name ?? top.place.coordinates, why: "\(top.count) of \(all) located photos in \(folder.map { "\u{201C}\($0)\u{201D}" } ?? "this folder") were taken here, \(dates)", rank: folder == nil ? 45 : 56)
+    }
+
     public static func fromClue(_ c: Clue) -> Suggestion { Suggestion(place: c.place, name: c.place.name ?? c.place.coordinates, why: c.why, rank: c.rough ? 42 : 75) }
 
     public static func looksLike(_ k: Known, _ distance: Float) -> Suggestion? {

@@ -1,3 +1,4 @@
+import AVKit
 import AppKit
 import GeoTagCore
 import ImageIO
@@ -27,7 +28,8 @@ struct LargeView: View {
                 Button { map.walk(-1) } label: { Image(systemName: "arrow.left") }.disabled(map.largeAt?.index == 0).accessibilityLabel("Previous photo").help("Previous photo (left arrow)")
                 Button { map.walk(1) } label: { Image(systemName: "arrow.right") }.disabled(map.largeAt.map { $0.index == $0.count - 1 } ?? true).accessibilityLabel("Next photo").help("Next photo (right arrow)")
             }
-            GeometryReader { g in picture(g.size) }
+            if map.photo(file)?.isVideo == true { Player(path: map.folder + "/" + file).id(file).frame(maxWidth: .infinity, maxHeight: .infinity) }
+            else { GeometryReader { g in picture(g.size) } }
             if let p = map.photo(file) { info(p) }
         }
         .padding(16).background(Look.back)
@@ -83,6 +85,7 @@ struct LargeView: View {
         zoom = 1; pan = .zero; pinch = nil; shot = ""
         guard let p = map.photo(file), p.state != .unreadable else { image = nil; return }
         let path = map.folder + "/" + p.file
+        if p.isVideo { image = nil; let l = await Task.detached { Movie.line(path) }.value; if !Task.isCancelled { shot = l.isEmpty ? "No camera details in this video" : l }; return }
         // The small picture first, so there is something to see while the large one is read.
         image = Thumbs.shared.ready(map.folder + p.file + p.stamp)
         async let line = Task.detached { Shot.line(path) }.value
@@ -91,12 +94,8 @@ struct LargeView: View {
         let l = await line; if !Task.isCancelled { shot = l.isEmpty ? "No camera details in this photo" : l }
     }
     private nonisolated static func read(_ path: String) -> CGImage? {
-        autoreleasepool {
-            guard let s = CGImageSourceCreateWithURL(URL(fileURLWithPath: path) as CFURL, nil) else { return nil }
-            func make(_ how: CFString) -> CGImage? { CGImageSourceCreateThumbnailAtIndex(s, 0, [how: true, kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: 5000, kCGImageSourceShouldCacheImmediately: true] as CFDictionary) }
-            // The preview inside a RAW file is much faster than reading the RAW; some are too small to zoom into.
-            let i = make(kCGImageSourceCreateThumbnailFromImageIfAbsent); return i.map { max($0.width, $0.height) >= 2400 } == true ? i : make(kCGImageSourceCreateThumbnailFromImageAlways) ?? i
-        }
+        // The preview inside a RAW file is much faster than reading the RAW; some are too small to zoom into.
+        autoreleasepool { Picture.read(path, max: 5000, atLeast: 2400) }
     }
 
     /// Esc closes, the arrow keys walk, scrolling moves a zoomed photo. Keys belong to the text while something is typed.
@@ -114,8 +113,13 @@ struct LargeView: View {
     private func key(_ e: NSEvent) -> Bool {
         guard e.modifierFlags.isDisjoint(with: [.command, .option, .control, .shift]), let w = e.window, NSApp.modalWindow == nil, w.attachedSheet == nil, !w.isSheet,
               (w.firstResponder as? NSTextView)?.string.isEmpty ?? true else { return false }
-        switch e.keyCode { case 53: map.shrink(); case 123, 126: map.walk(-1); case 124, 125: map.walk(1); default: return false }
+        switch e.keyCode { case 53: map.shrink(); case 49 where map.photo(file)?.isVideo == true: play(w.contentView); case 123, 126: map.walk(-1); case 124, 125: map.walk(1); default: return false }
         return true
+    }
+    /// Space starts and stops the video, wherever the pointer is.
+    private func play(_ v: NSView?) {
+        if let p = (v as? AVPlayerView)?.player { if p.timeControlStatus == .paused { if let i = p.currentItem, i.currentTime() >= i.duration { p.seek(to: .zero) }; p.play() } else { p.pause() } }
+        else { v?.subviews.forEach(play) }
     }
     /// Elsewhere, such as over the chat, scrolling stays what it was.
     private func scroll(_ e: NSEvent) -> Bool {

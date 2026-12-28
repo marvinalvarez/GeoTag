@@ -89,10 +89,10 @@ public final class Writer {
 
     /// Works out every change. Writes nothing.
     public func plan(_ scan: Scan, _ drafts: [String: Drafts.Draft], replaceText: Bool = false) -> [Change] {
-        Dictionary(grouping: scan.photos) { Scanner.stem($0.file) }.values.compactMap { group -> Change? in
+        Dictionary(grouping: scan.photos, by: \.pair).values.compactMap { group -> Change? in
             let set = group.compactMap { p in drafts[p.file].map { (p, $0) } }; guard let first = set.first else { return nil }
             let raw = group.first { ["nef", "dng"].contains(($0.file as NSString).pathExtension.lowercased()) } ?? group[0]
-            var c = Change(sidecar: raw.xmp ?? (raw.file as NSString).deletingPathExtension + ".xmp", photos: group, place: first.1.place); c.text = first.1.text; c.namesOnly = first.1.namesOnly; c.replaceText = replaceText; c.drafts = Dictionary(uniqueKeysWithValues: set.map { ($0.0.file, $0.1) })
+            var c = Change(sidecar: raw.xmp ?? (raw.ownSidecar ? raw.file : (raw.file as NSString).deletingPathExtension) + ".xmp", photos: group, place: first.1.place); c.text = first.1.text; c.namesOnly = first.1.namesOnly; c.replaceText = replaceText; c.drafts = Dictionary(uniqueKeysWithValues: set.map { ($0.0.file, $0.1) })
             do {
                 if let other = group.first(where: { p in let d = drafts[p.file]; return d == nil || d!.namesOnly != c.namesOnly || !c.namesOnly && d!.place != first.1.place || d!.text != first.1.text }) { throw Problem("\(set.count == group.count ? "\(other.file) has another location or other place names" : "\(other.file) has no location set"), but shares this sidecar. Set the same one for both") }
                 if case .bad(let w) = raw.sidecar { throw Problem("the sidecar has a problem: \(w)") }

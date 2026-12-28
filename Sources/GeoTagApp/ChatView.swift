@@ -60,13 +60,10 @@ import UniformTypeIdentifiers
     private struct Failed: Error { let text: String }
 
     /// A small copy without any metadata, so no names or positions go along unseen.
-    nonisolated static func small(_ path: String) -> Data? { CGImageSourceCreateWithURL(URL(fileURLWithPath: path) as CFURL, nil).flatMap(small) }
-    nonisolated static func small(data: Data) -> Data? { CGImageSourceCreateWithData(data as CFData, nil).flatMap(small) }
-    private nonisolated static func small(_ s: CGImageSource) -> Data? {
-        func make(_ how: CFString) -> CGImage? { CGImageSourceCreateThumbnailAtIndex(s, 0, [how: true, kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: 1600] as CFDictionary) }
-        // Phone photos carry only a tiny picture inside, too small to read a sign in.
-        let inside = make(kCGImageSourceCreateThumbnailFromImageIfAbsent)
-        guard let i = inside.map({ max($0.width, $0.height) >= 1200 }) == true ? inside : make(kCGImageSourceCreateThumbnailFromImageAlways) ?? inside else { return nil }
+    // Phone photos carry only a tiny picture inside, too small to read a sign in.
+    nonisolated static func small(_ path: String) -> Data? { Picture.read(path, max: 1600, atLeast: 1200).flatMap(jpeg) }
+    nonisolated static func small(data: Data) -> Data? { CGImageSourceCreateWithData(data as CFData, nil).flatMap { Picture.read($0, max: 1600, atLeast: 1200) }.flatMap(jpeg) }
+    private nonisolated static func jpeg(_ i: CGImage) -> Data? {
         let d = NSMutableData(); guard let o = CGImageDestinationCreateWithData(d, UTType.jpeg.identifier as CFString, 1, nil) else { return nil }
         CGImageDestinationAddImage(o, i, [kCGImageDestinationLossyCompressionQuality: 0.8] as CFDictionary); return CGImageDestinationFinalize(o) ? d as Data : nil
     }

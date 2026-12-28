@@ -26,7 +26,7 @@ import SwiftUI
             try? await Task.sleep(for: .milliseconds(wait)); if Task.isCancelled { return }
             // The small picture first, so there is something to see while the large one is read.
             let ready = cache.object(forKey: key as NSString); peek = Peek(photo: p, x: frame.midX, y: frame.midY, image: ready ?? Thumbs.shared.ready(key), sharp: ready != nil)
-            async let line = Task.detached { Shot.line(path) }.value
+            async let line = Task.detached { Movie.isVideo(path) ? Movie.line(path) : Shot.line(path) }.value
             if ready == nil { let i = await large(path, key); if Task.isCancelled { return }; if let i { peek?.image = i }; peek?.sharp = true }
             let l = await line; if !Task.isCancelled { peek?.shot = l.isEmpty ? "No camera details in this photo" : l }
         }
@@ -41,12 +41,8 @@ import SwiftUI
         let op = BlockOperation(), out = Out()
         op.addExecutionBlock { [weak op] in
             guard op?.isCancelled == false else { return }
-            autoreleasepool {
-                guard let s = CGImageSourceCreateWithURL(URL(fileURLWithPath: path) as CFURL, nil) else { return }
-                func make(_ how: CFString) -> CGImage? { CGImageSourceCreateThumbnailAtIndex(s, 0, [how: true, kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: 1800, kCGImageSourceShouldCacheImmediately: true] as CFDictionary) }
-                // The preview inside the photo is several times faster. Some files, such as panoramas, only have a tiny one.
-                let i = make(kCGImageSourceCreateThumbnailFromImageIfAbsent); out.image = i.map { max($0.width, $0.height) >= 1000 } == true ? i : make(kCGImageSourceCreateThumbnailFromImageAlways) ?? i
-            }
+            // The preview inside the photo is several times faster. Some files, such as panoramas, only have a tiny one.
+            autoreleasepool { out.image = Picture.read(path, max: 1800, atLeast: 1000) }
         }
         await withTaskCancellationHandler { await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in op.completionBlock = { c.resume() }; queue.addOperation(op) } } onCancel: { op.cancel() }
         if let i = out.image { cache.setObject(i, forKey: key as NSString) }; return out.image
@@ -97,7 +93,7 @@ private func when(_ s: String) -> String {
 }
 /// What the tooltip said before: time, where it is set or named, and anything odd.
 func photoFacts(_ p: Photo, _ d: Drafts.Draft?) -> [(text: String, warn: Bool)] {
-    var o: [(text: String, warn: Bool)] = [(p.taken.map { "Taken \(when($0))\(p.zone.map { ", time zone \($0)" } ?? "")" } ?? "No capture time", false)]
+    var o: [(text: String, warn: Bool)] = [(p.taken.map { "Taken \(when($0))\(p.utcOnly ? " UTC" : p.zone.map { ", time zone \($0)" } ?? "")" } ?? "No capture time", false)]
     if let d { o.append(("Set in GeoTag: \(d.text?.line ?? d.place.name ?? d.place.coordinates)", false)) }
     else if let f = p.shown, let q = Place(f.latitude, f.longitude) { o.append(("GPS \(q.coordinates)", false)) } else { o.append(("No location", false)) }
     if let n = p.names { o.append(("In the sidecar: \(n.line)", false)) }

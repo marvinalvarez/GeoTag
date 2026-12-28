@@ -1,4 +1,11 @@
 # Changelog
+## 0.28.1 - 28 Dec 2026
+- When no photo is close in time, GeoTag suggests where the rest of the folder was taken, if 9 in 10 of its located photos are at one spot. A video edited days later now gets a card to confirm.
+- The AI is always told the positions and dates of the other photos in the same folder, and the nearest in time when none is within three hours, so it does not ask you for them.
+## 0.28.0 - 28 Dec 2026
+- Videos (MOV, MP4, M4V) can be geotagged: listed with the photos, with their own GPS and recording time, suggestions, confirmation and writing. Video files are never changed.
+- A video’s sidecar is “name.xmp”, or “name.mov.xmp” when a photo or another video has the same name.
+- Videos show a frame and their length, and play in the large view (Space).
 ## 0.27.1 - 28 Dec 2026
 - When one search names several places, a photo only takes one close to its own position (within 60 m of the nearest), and of those one the search is sure of. Before, the card took the first one listed, so photos at a shop 75 m from a bar were named after the bar.
 - Names that differ only in punctuation, case or accents are written one way.

@@ -15,7 +15,7 @@ final class Thumbs: @unchecked Sendable {
         return await withCheckedContinuation { c in
             queue.addOperation {
                 autoreleasepool {
-                    let i = CGImageSourceCreateWithURL(URL(fileURLWithPath: path) as CFURL, nil).flatMap { CGImageSourceCreateThumbnailAtIndex($0, 0, [kCGImageSourceCreateThumbnailFromImageIfAbsent: true, kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: 400] as CFDictionary) }
+                    let i = Picture.read(path, max: 400)
                     if let i { self.cache.setObject(i, forKey: key as NSString) }
                     c.resume(returning: i)
                 }
@@ -50,6 +50,8 @@ struct Dot: Identifiable { let id: String, place: Place, count: Int, draft: Bool
     @Published private(set) var looks = Looks()
     @Published private(set) var looked = (done: 0, total: 0)
     private var looking2: Task<Void, Never>?, anchors: [Suggest.Known] = [], anchorAt: [String: Suggest.Known] = [:], times: [String: Date] = [:]
+    /// Where the located photos of each subfolder were taken.
+    private var folderSpots: [String: [Suggest.Gathering]] = [:]
     /// Worked out once, because every redraw of the grid asks again. Emptied when something they come from changes.
     private var ideas: [[String]: [Suggestion]] = [:], byFile: [String: Photo] = [:], timeline: [(time: Date, file: String)] = []
     /// Clues for the photos of this folder, with what is still to do.
@@ -147,6 +149,7 @@ struct Dot: Identifiable { let id: String, place: Place, count: Int, draft: Bool
         dots = n.values.sorted { $0.id < $1.id }
         anchors = photos.compactMap { p in guard let t = times[p.file], let q = position(p) else { return nil }; let d = drafts[p.file]; return Suggest.Known(file: p.file, time: t, place: q, name: d?.text?.line ?? d?.place.name ?? p.names.map(\.line)) }.sorted { $0.time < $1.time }
         anchorAt = Dictionary(anchors.map { ($0.file, $0) }) { a, _ in a }
+        folderSpots = Dictionary(grouping: anchors) { Self.dir($0.file) }.mapValues(Suggest.gatherings)
         cluesHere = clues.filter { c in photos.contains(where: c.covers) }.map { ($0, waiting($0).count) }
         review = review.compactMap { r in var r = r; r.files.removeAll { byFile[$0].map { !pending($0) } ?? true }; return r.files.isEmpty ? nil : r }
         forget()
@@ -249,8 +252,8 @@ struct Dot: Identifiable { let id: String, place: Place, count: Int, draft: Bool
     /// Each photo keeps its own position, which goes into its sidecar with this town.
     private func keep(_ files: Set<String>, _ text: PlaceText) {
         // A RAW and its JPEG share one sidecar, so both are taken.
-        let stems = Set(files.map { ($0 as NSString).deletingPathExtension.lowercased() })
-        let who = photos.filter { stems.contains(($0.file as NSString).deletingPathExtension.lowercased()) && pending($0) && $0.shown != nil }
+        let chosen = Set(files), pairs = Set(photos.filter { chosen.contains($0.file) }.map(\.pair))
+        let who = photos.filter { pairs.contains($0.pair) && pending($0) && $0.shown != nil }
         guard let store, !who.isEmpty else { return }
         do { try store.keep(who.map { ($0, text) }, folder); let at = review.firstIndex { $0.id == opened?.id }; refresh(); follow(at) } catch { message = "\(error)" }
     }
@@ -273,6 +276,7 @@ struct Dot: Identifiable { let id: String, place: Place, count: Int, draft: Bool
         if !r.files.isEmpty { opened = r; picked.formIntersection(r.files); return }
         if let at, !review.isEmpty { open(review[min(at, review.count - 1)]) } else { back() }
     }
+    private static func dir(_ file: String) -> String { (file as NSString).deletingLastPathComponent }
     /// Places the user can confirm for these photos, best first.
     func suggestions(_ files: [String]) -> [Suggestion] {
         if let s = ideas[files] { return s }
@@ -297,6 +301,9 @@ struct Dot: Identifiable { let id: String, place: Place, count: Int, draft: Bool
         let sample = files.prefix(3)
         let best = anchors.filter { !set.contains($0.file) }.compactMap { k in sample.compactMap { looks.distance($0, k.file) }.min().map { (k, $0) } }.filter { $0.1 <= Suggest.alike }.sorted { $0.1 < $1.1 }.prefix(3)
         out += best.compactMap { Suggest.looksLike($0.0, $0.1) }
+        // Only when nothing better is known: most of the same folder was taken at one spot.
+        let dirs = Set(files.map(Self.dir))
+        if !out.contains(where: \.strong), dirs.count == 1, let d = dirs.first, let s = Suggest.fromFolder(folderSpots[d] ?? [], folder: d.isEmpty ? nil : (d as NSString).lastPathComponent) { out.append(s) }
         return Suggest.merge(out)
     }
     /// Unconfirmed places the assistant named, with when those photos were taken.
@@ -777,6 +784,7 @@ struct Cell: View {
             Color.clear.aspectRatio(1.4, contentMode: .fit).overlay { if let image { Image(decorative: image, scale: 1).resizable().scaledToFit() } }
                 .overlay(alignment: .topLeading) { if let group { Text("Group \(group)").font(.caption2.weight(.semibold)).foregroundStyle(.black).padding(.horizontal, 5).padding(.vertical, 1).background(Self.colors[(group - 1) % Self.colors.count], in: Capsule()).padding(3) } }
                 .overlay(alignment: .topTrailing) { if asked { Image(systemName: "bubble.left.circle.fill").symbolRenderingMode(.palette).foregroundStyle(.black, Look.text).font(.system(size: 17)).padding(3).help("This photo has a chat") } }
+                .overlay(alignment: .bottomLeading) { if photo.isVideo { Label(photo.seconds.map(Movie.length) ?? "Video", systemImage: "play.fill").font(.caption2.weight(.semibold)).foregroundStyle(.white).padding(.horizontal, 5).padding(.vertical, 2).background(.black.opacity(0.65), in: Capsule()).padding(3) } }
                 .overlay(alignment: .bottomTrailing) {
                     if draft != nil || photo.shown != nil { Image(systemName: draft?.namesOnly == true ? "tag.circle.fill" : "mappin.circle.fill").symbolRenderingMode(.palette).foregroundStyle(.black, draft != nil ? Look.orange : map.doubt(photo) != nil ? Look.warn : Look.good).font(.system(size: 17)).padding(3) }
                 }

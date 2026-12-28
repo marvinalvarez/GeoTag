@@ -59,7 +59,7 @@ public struct PlaceText: Codable, Hashable, Sendable {
 public enum Timeline {
     /// The time zone most of the photos have, in seconds.
     static func usual(_ photos: [Photo]) -> Double {
-        let zones = Dictionary(grouping: photos.compactMap { $0.zone.flatMap(Clock.offset) }) { $0 }.mapValues(\.count)
+        let zones = Dictionary(grouping: photos.compactMap { $0.utcOnly ? nil : $0.zone.flatMap(Clock.offset) }) { $0 }.mapValues(\.count)
         return Double(zones.max { ($0.value, $1.key) < ($1.value, $0.key) }?.key ?? 0)
     }
     /// A photo's time on a clock in that zone.
@@ -143,7 +143,7 @@ public final class Drafts {
     /// Photos that share a sidecar get the same one, the RAW's.
     public func keep(_ items: [(photo: Photo, text: PlaceText?)], _ folder: String) throws {
         let items = items.filter { !$0.photo.stamp.isEmpty }; var new: [String: Draft] = [:]
-        for group in Dictionary(grouping: items, by: { Scanner.stem($0.photo.file) }).values {
+        for group in Dictionary(grouping: items, by: { $0.photo.pair }).values {
             let sorted = group.sorted { $0.photo.file < $1.photo.file }, lead = sorted.first { ["nef", "dng"].contains(($0.photo.file as NSString).pathExtension.lowercased()) } ?? sorted[0]
             // The sidecar's own position first, so that one already there is not rewritten.
             guard let f = lead.photo.sidecar.fix ?? lead.photo.camera.fix, let place = Place(f.latitude, f.longitude, altitude: f.altitude) else { continue }

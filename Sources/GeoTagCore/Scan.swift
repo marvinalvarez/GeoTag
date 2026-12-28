@@ -16,6 +16,13 @@ public struct Photo: Identifiable, Sendable {
     /// The sidecar that belongs to this photo, and how many photos use it.
     public var xmp: String?, sharing = 1
     public var notes: [String] = []
+    /// A video: how long it is, and whether its time is only known in UTC.
+    public var seconds: Double?, utcOnly = false
+    /// A video with the same name as a photo, such as a Live Photo, has a sidecar of its own: "IMG_1.MOV.xmp".
+    public var ownSidecar = false
+    public var isVideo: Bool { Movie.isVideo(file) }
+    /// Photos with the same value share one sidecar.
+    public var pair: String { ownSidecar ? file.lowercased() : Scanner.stem(file) }
     /// The place names in the sidecar, if there are any.
     public var names: PlaceText?
     /// Size and time of the file, to notice when another photo takes its name.
@@ -56,7 +63,7 @@ public struct Scan: Sendable {
 
 /// Finds photos in one folder and reads their GPS. Never writes.
 public enum Scanner {
-    public static let types: Set<String> = ["nef", "dng", "jpg", "jpeg", "heic", "png", "tif", "tiff"]
+    public static let types: Set<String> = Set(["nef", "dng", "jpg", "jpeg", "heic", "png", "tif", "tiff"]).union(Movie.types)
     static let skipped: Set<String> = ["captureone", "#recycle", "@eadir", ".trashes"]
     /// Positions closer than this are the same place written with different rounding.
     static let same = 2.0
@@ -85,23 +92,30 @@ public enum Scanner {
                 }
             }
         }
-        walk(""); let share = Dictionary(grouping: photos, by: stem)
-        out.orphans = xmps.filter { share[$0.key] == nil }.flatMap(\.value).sorted()
+        walk("")
+        // A video takes "name.xmp" only if nothing else has that name, as LightCraft does; otherwise "name.mov.xmp".
+        let named = Dictionary(grouping: photos, by: stem)
+        func own(_ rel: String) -> Bool { Movie.isVideo(rel) && named[stem(rel)]!.count > 1 }
+        func key(_ rel: String) -> String { own(rel) ? rel.lowercased() : stem(rel) }
+        let share = Dictionary(grouping: photos, by: key)
+        let sidecars = Dictionary(uniqueKeysWithValues: photos.map { p in (p, (own(p) ? [] : xmps[stem(p)] ?? []) + (Movie.isVideo(p) ? xmps[p.lowercased()] ?? [] : [])) })
+        let used = Set(sidecars.values.joined())
+        out.orphans = xmps.values.joined().filter { !used.contains($0) }.sorted()
 
         let lock = NSLock(); var found = [Photo?](repeating: nil, count: photos.count), next = 0, done = 0
         DispatchQueue.concurrentPerform(iterations: min(8, ProcessInfo.processInfo.activeProcessorCount)) { _ in
             while !cancelled() {
                 lock.lock(); let i = next; next += 1; lock.unlock(); if i >= photos.count { return }
-                let p = autoreleasepool { read(root, photos[i], xmps[stem(photos[i])] ?? [], share[stem(photos[i])]!.count) }
+                let f = photos[i]; var p = autoreleasepool { read(root, f, sidecars[f]!, share[key(f)]!.count) }; p.ownSidecar = own(f)
                 lock.lock(); found[i] = p; done += 1; let d = done; lock.unlock()
                 if d % 25 == 0 || d == photos.count { progress(d, photos.count) }
             }
         }
         out.photos = found.compactMap { $0 };
         // Usually the first photos of a trip, taken before the camera's clock was changed. Sorting allows for it, but a wrong setting would sort them wrongly, so it is pointed out.
-        let zones = Dictionary(grouping: out.photos.compactMap(\.zone)) { $0 }.mapValues(\.count)
+        let zones = Dictionary(grouping: out.photos.compactMap { $0.utcOnly ? nil : $0.zone }) { $0 }.mapValues(\.count)
         if let most = zones.max(by: { ($0.value, $1.key) < ($1.value, $0.key) }) {
-            for i in out.photos.indices { if let z = out.photos[i].zone, z != most.key { out.photos[i].notes.append("time zone \(z), but most photos here say \(most.key); sorted by the real time") } }
+            for i in out.photos.indices { if let z = out.photos[i].zone, z != most.key, !out.photos[i].utcOnly { out.photos[i].notes.append("time zone \(z), but most photos here say \(most.key); sorted by the real time") } }
         }
         out.cancelled = out.photos.count < photos.count || cancelled(); out.ended = Date()
         return out
@@ -119,10 +133,12 @@ public enum Scanner {
     static func read(_ root: String, _ rel: String, _ xmps: [String], _ sharing: Int) -> Photo {
         var p = Photo(file: rel); let full = root + "/" + rel; p.xmp = xmps.first; p.sharing = sharing
         do {
-            let before = try mark(full), e = try Embedded.read(full)
+            let before = try mark(full), e: Embedded
+            if p.isVideo { let m = try Movie.read(full); e = Embedded(gps: m.gps, taken: m.taken, zone: m.zone); p.seconds = m.seconds; p.utcOnly = m.utcOnly }
+            else { e = try Embedded.read(full) }
             guard try mark(full) == before else { throw Problem("changed while it was read; scan again") }
             p.stamp = String(before.drop { $0 != " " }.dropFirst()); p.camera = e.gps; p.taken = e.taken; p.zone = e.zone; p.utc = e.utc
-        } catch { p.state = .unreadable; p.notes.append("photo: \(error)"); return p }
+        } catch { p.state = .unreadable; p.notes.append("\(p.isVideo ? "video" : "photo"): \(error)"); return p }
         if xmps.count > 1 { p.sidecar = .bad("there are \(xmps.count) sidecars for this photo") }
         else if let x = xmps.first {
             do {
@@ -148,7 +164,7 @@ public enum Scanner {
         if let f = p.shown, f.latitude == 0, f.longitude == 0 { p.notes.append("position is exactly 0, 0, which usually means no real fix") }
         if p.camera.fix?.void == true { p.notes.append("the camera marked its GPS as not reliable") }
         if let a = p.fixAge, abs(a) > old { p.notes.append(a > 0 ? "camera GPS is \(span(a)) older than the photo" : "camera GPS is \(span(-a)) newer than the photo") }
-        if p.taken.flatMap(Clock.date) == nil { p.notes.append("no capture time") } else if p.utc == nil { p.notes.append("no time zone in the photo") }
+        if p.taken.flatMap(Clock.date) == nil { p.notes.append("no capture time") } else if p.utc == nil { p.notes.append("no time zone in the \(p.isVideo ? "video" : "photo")") }
         if sharing > 1 { p.notes.append("\(sharing) photos share one sidecar name") }
         return p
     }
