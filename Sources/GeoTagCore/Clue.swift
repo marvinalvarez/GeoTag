@@ -23,7 +23,7 @@ public struct Clue: Identifiable, Hashable, Sendable {
         return try rows.dropFirst().map { r in
             func bad(_ w: String) -> Problem { Problem("Clues.csv, line \(r.line): \(w)") }
             guard r.cells.count == head.count else { throw bad("\(r.cells.count) columns instead of \(head.count)") }; let c = r.cells
-            guard let a = iso.date(from: c[0]), let b = c[1].isEmpty ? a : iso.date(from: c[1]), b >= a else { throw bad("times must look like 2026-12-08T13:19:00+01:00, the first before the second") }
+            guard let a = iso.date(from: c[0]), let b = c[1].isEmpty ? a : iso.date(from: c[1]), b >= a else { throw bad("times must look like 2025-06-08T13:19:00+01:00, the first before the second") }
             guard let lat = Double(c[3]), let lon = Double(c[4]), let p = Place(lat, lon, name: c[2]), !c[2].isEmpty else { throw bad("the place needs a name, a latitude and a longitude") }
             guard ["", "yes", "no"].contains(c[5]) else { throw bad("approximate must be yes or no") }
             return Clue(from: a, to: b, place: p, why: c[6], rough: c[5] == "yes")

@@ -26,6 +26,14 @@ private func str(_ d: Data?) -> String { String(decoding: d ?? Data(), as: UTF8.
         // The attribute form stays an attribute.
         #expect(str(try Merge.merge(with("", "\(e) exif:GPSLatitude=\"1,1N\" exif:GPSLongitude=\"1,1E\""), bled)).contains("exif:GPSLatitude=\"46,21.750000N\""))
     }
+    @Test func altitudeStaysNearby() throws {
+        let old = try #require(try Merge.merge(nil, Place(46.3625, 14.0936, altitude: 416)!))
+        let near = try #require(try Merge.merge(old, Place(46.3630, 14.0936)!))
+        #expect(try XMP.gps(near).fix?.altitude == 416 && XMP.gps(near).fix?.latitude == 46.3630)
+        #expect(try Merge.merge(near, Place(46.3630, 14.0936)!) == nil)
+        #expect(try XMP.gps(#require(try Merge.merge(old, Place(46.3725, 14.0936)!))).fix?.altitude == nil)
+        #expect(try XMP.gps(#require(try Merge.merge(old, Place(46.3630, 14.0936, altitude: 300)!))).fix?.altitude == 300)
+    }
     @Test func verifyCatchesDamage() throws {
         let d = try #require(try Merge.merge(with(""), bled)); #expect(throws: Problem.self) { try Merge.verify(with(""), d, rio) }
         for (a, b) in [("Ana", "Eva"), ("Rating=\"4\"", "Rating=\"5\""), (" note ", ""), ("p:x=\"1\"", "")] { #expect(throws: Problem.self, "\(a)") { try Merge.verify(with(""), Data(str(d).replacingOccurrences(of: a, with: b).utf8), bled) } }

@@ -19,6 +19,8 @@ public struct Change: Identifiable, Sendable {
     public var keepsText = false
     /// Capture One will keep showing the camera's altitude.
     public var keepsAltitude = false
+    /// The sidecar's altitude goes: the new location is far from the old one and has none.
+    public var dropsAltitude = false
     /// Capture One saved this sidecar last, so the photo is probably in a catalog.
     public var fromCaptureOne = false
     var replaceText = false
@@ -98,10 +100,16 @@ public final class Writer {
                 if case .bad(let w) = raw.sidecar { throw Problem("the sidecar has a problem: \(w)") }
                 // Every sidecar GeoTag writes says where the photo was taken.
                 c.position = !c.namesOnly ? c.place : raw.sidecar.fix == nil ? raw.camera.fix.flatMap { Place($0.latitude, $0.longitude, altitude: $0.altitude) } : nil
+                let was = raw.sidecar.fix, stays = was?.altitude != nil && was.map { $0.distance(c.place.fix) <= Merge.near } == true
+                // A location set next to where the camera recorded the photo takes the camera's altitude with it.
+                if !c.namesOnly, c.place.altitude == nil, !stays { c.position?.altitude = group.lazy.compactMap({ $0.camera.fix }).first { $0.altitude != nil && !$0.void && $0.distance(c.place.fix) <= Merge.near }?.altitude }
                 try same(scan.folder, c)
                 let old = try content(try guarded(scan.folder, c.sidecar)); c.hash = old.map(Self.hash); c.fromCaptureOne = try old.map(XMP.fromCaptureOne) ?? false
                 c.status = try Merge.merge(old, c.position, c.text, replace: replaceText) == nil ? .same : old == nil ? .create : .update
-                if !c.namesOnly, c.place.altitude == nil, let a = group.lazy.compactMap({ $0.camera.fix?.altitude }).first { c.keepsAltitude = true; c.note = "Capture One will keep showing the camera's altitude, \(Int(a.rounded())) m" }
+                if !c.namesOnly, c.position?.altitude == nil, !stays {
+                    if let f = was, let a = f.altitude { c.dropsAltitude = true; c.note = "removes the altitude, \(Int(a.rounded())) m: the new location is \(Int(f.distance(c.place.fix).rounded())) m away" }
+                    else if let a = group.lazy.compactMap({ $0.camera.fix?.altitude }).first { c.keepsAltitude = true; c.note = "Capture One will keep showing the camera's altitude, \(Int(a.rounded())) m" }
+                }
                 if !replaceText, let t = c.text, let have = try Merge.other(old, t) { c.keepsText = true; c.note = "keeps its own place names: \(have.line)" + (c.note.isEmpty ? "" : "; " + c.note) }
             } catch { c.status = .refused; c.note = "\(error)" }
             return c

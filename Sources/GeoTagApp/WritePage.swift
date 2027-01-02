@@ -72,7 +72,7 @@ struct WriteView: View {
     }
 
     private func header(_ items: [Change]) -> some View {
-        let had = items.filter { c in Show.write.has(c.status) && !c.namesOnly && c.photos.contains { p in p.shown.flatMap { Place($0.latitude, $0.longitude) }.map { c.place.distance($0) > 2 } ?? false } }.count, high = items.filter { $0.keepsAltitude && Show.write.has($0.status) }.count, kept = items.filter(\.keepsText).count
+        let had = items.filter { c in Show.write.has(c.status) && !c.namesOnly && c.photos.contains { p in p.shown.flatMap { Place($0.latitude, $0.longitude) }.map { c.place.distance($0) > 2 } ?? false } }.count, high = items.filter { $0.keepsAltitude && Show.write.has($0.status) }.count, kept = items.filter(\.keepsText).count, lost = items.filter { $0.dropsAltitude && Show.write.has($0.status) }.count
         return VStack(alignment: .leading, spacing: 8) {
             Text("Writes the locations and place names you confirmed to .xmp files next to your photos. Photos themselves are never changed.").foregroundStyle(Look.dim)
             if let s = model.scan {
@@ -85,6 +85,7 @@ struct WriteView: View {
             }
             if had > 0 { Text("\(had) file\(had == 1 ? "" : "s"): the photo already has GPS inside it. That stays, and the sidecar gets the new location.").font(.callout).foregroundStyle(Look.warn) }
             if high > 0 { Text("\(high) keep the camera\u{2019}s altitude, because the new location has none.").font(.callout).foregroundStyle(Look.dim) }
+            if lost > 0 { Text("\(lost) file\(lost == 1 ? " loses its" : "s lose their") altitude: the new location is far from the old one and has none.").font(.callout).foregroundStyle(Look.warn) }
             if !map.outdated.isEmpty { Text("\(map.outdated.count) photos changed after you set their location. They are not included.").font(.callout).foregroundStyle(Look.warn) }
             if kept > 0 || model.replaceNames { Toggle(model.replaceNames ? "Replacing the place names already in the sidecars" : "Replace the place names already in \(kept) sidecar\(kept == 1 ? "" : "s")", isOn: Binding(get: { model.replaceNames }, set: { model.replace($0) })).toggleStyle(.checkbox) }
         }.padding(16).frame(maxWidth: .infinity, alignment: .leading)

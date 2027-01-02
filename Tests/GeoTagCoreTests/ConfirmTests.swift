@@ -71,6 +71,17 @@ import Testing
         // Once written, the camera position is settled and not doubted again.
         try d.keep([(all[2], bled)], "/f"); try d.written("/f", ["y.heic"]); #expect(d.checked("/f", all) == ["y.heic"])
     }
+    /// A location set near the camera's own gets the camera's altitude; one far away does not.
+    @Test func nearTheCameraTakesItsAltitude() throws {
+        let b = realpath(NSTemporaryDirectory(), nil).map { p in defer { free(p) }; return String(cString: p) }! + "/geotag-alt-" + UUID().uuidString, f = b + "/photos"; defer { try? FileManager.default.removeItem(atPath: b) }
+        try FileManager.default.createDirectory(atPath: f, withIntermediateDirectories: true); try Data([0x49, 0x49, 42, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0]).write(to: URL(fileURLWithPath: f + "/a.nef"))
+        var s = try Scanner.run(f); s.photos[0].camera = .ok(Fix(latitude: 46.05, longitude: 14.5, altitude: 300, time: nil))
+        let w = Writer(URL(fileURLWithPath: b + "/Runs")); w.faceTag = b + "/none"
+        for (lat, want) in [(46.0505, 300.0), (46.06, nil)] as [(Double, Double?)] {
+            let c = try #require(w.plan(s, ["a.nef": .init(place: Place(lat, 14.5)!, stamp: s.photos[0].stamp, set: Date())]).first)
+            #expect(c.status == .create && c.position?.altitude == want && c.position?.latitude == lat && c.keepsAltitude == (want == nil))
+        }
+    }
     /// Names only, on a photo whose position is only inside it: the sidecar gets the GPS too.
     @Test func theSidecarAlwaysSaysWhere() throws {
         let b = realpath(NSTemporaryDirectory(), nil).map { p in defer { free(p) }; return String(cString: p) }! + "/geotag-cam-" + UUID().uuidString, f = b + "/photos"; defer { try? FileManager.default.removeItem(atPath: b) }

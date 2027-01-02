@@ -7,6 +7,9 @@ enum Merge {
     static let sets: Set<String> = ["GPSVersionID", "GPSLatitude", "GPSLongitude", "GPSAltitude", "GPSAltitudeRef"]
     static let drops: Set<String> = ["GPSTimeStamp", "GPSStatus", "GPSSatellites", "GPSMeasureMode", "GPSDOP", "GPSHPositioningError", "GPSProcessingMethod", "GPSDifferential"]
 
+    /// A new position this close to the old one, in metres, and without an altitude of its own, keeps the old altitude.
+    static let near = 150.0
+
     static func coordinate(_ v: Double, _ pos: String, _ neg: String) -> String {
         var d = Int(abs(v)), m = ((abs(v) - Double(d)) * 60 * 1e6).rounded() / 1e6; if m >= 60 { d += 1; m = 0 }
         return String(format: "%d,%.6f%@", locale: Locale(identifier: "en_US_POSIX"), d, m, v < 0 ? neg : pos)
@@ -22,7 +25,9 @@ enum Merge {
     static func merge(_ old: Data?, _ p: Place?, _ text: PlaceText? = nil, replace: Bool = false) throws -> Data? {
         let start = old ?? Data(empty.utf8), before = try XMP.gps(start); var want: [Key: String?] = [:]
         if case .bad(let w) = before { throw Problem("the sidecar has a problem: \(w)") }
-        if let p { if let f = before.fix, f.distance(p.fix) < 0.05, p.altitude == nil || p.altitude == f.altitude {} else { gps(p).forEach { want[Key(XMP.exif, $0)] = .some($1) } } }
+        var p = p, keeps = false
+        if let f = before.fix, let a = f.altitude, let n = p, n.altitude == nil, f.distance(n.fix) <= near { p?.altitude = a; keeps = true }
+        if let p { if let f = before.fix, f.distance(p.fix) < 0.05, p.altitude == nil || p.altitude == f.altitude {} else { gps(p).forEach { if !keeps || !$0.hasPrefix("GPSAltitude") { want[Key(XMP.exif, $0)] = .some($1) } } } }
         let moved = !want.isEmpty; var names: PlaceText?
         if let t = text?.clean, !t.isEmpty, try replace || other(old, t) == nil {
             for (h, f) in zip(try XMP.text(start).fields, t.fields) where h.value != f.value { want[f.key] = .some(f.value.isEmpty ? nil : f.value) }; names = t
@@ -38,7 +43,7 @@ enum Merge {
     private static func gps(_ p: Place) -> [String: String?] {
         var want: [String: String?] = Dictionary(uniqueKeysWithValues: drops.map { ($0, nil) })
         want["GPSVersionID"] = "2.3.0.0"; want["GPSLatitude"] = coordinate(p.latitude, "N", "S"); want["GPSLongitude"] = coordinate(p.longitude, "E", "W")
-        // Without a known altitude the old one goes: it belongs to the old position.
+        // Without a known altitude the old one goes, unless merge keeps it: it belongs to the old position.
         want["GPSAltitude"] = .some(p.altitude.map { "\(Int((abs($0) * 100).rounded()))/100" }); want["GPSAltitudeRef"] = .some(p.altitude.map { $0 < 0 ? "1" : "0" })
         return want
     }

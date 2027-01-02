@@ -1,4 +1,9 @@
 # Changelog
+## 0.29.0 - 29 Dec 2026
+- A location set within 150 m of where the camera recorded the photo takes the camera's altitude into the sidecar.
+- A new location within 150 m of the old one, without an altitude of its own, keeps the sidecar's altitude.
+- Review XMPs warns about files that will lose their altitude.
+
 ## 0.28.1 - 28 Dec 2026
 - When no photo is close in time, GeoTag suggests where the rest of the folder was taken, if 9 in 10 of its located photos are at one spot. A video edited days later now gets a card to confirm.
 - The AI is always told the positions and dates of the other photos in the same folder, and the nearest in time when none is within three hours, so it does not ask you for them.
